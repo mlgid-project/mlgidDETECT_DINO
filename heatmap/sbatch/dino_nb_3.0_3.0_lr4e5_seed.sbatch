@@ -21,7 +21,9 @@ HM=/mnt/lustre/home/schreiber/szb389/mlgidDETECT_DINO_HEATMAP
 PY=/home/schreiber/szb389/.conda/envs/DINO_GIWAXS/bin/python
 RUNS=/mnt/lustre/work/schreiber/szb389/datasets/DINO_BACKBONE_curation/detector_runs
 SEED=${SEED:?set SEED (sbatch --export=ALL,SEED=1)}
-OUT_DIR=$RUNS/dino_nb_3.0_3.0_lr4e5_seed$SEED
+HW=${HW:-1.5}                                  # box_sigma_halfwidth; 1.5 = coef 3.0,3.0 (default, the runs so far), 1.0 = coef 2.0,2.0 (the config default / stored GT), HW=1.0 for the box-size check of 2026-11-26
+COEF=$(awk -v h=$HW 'BEGIN{printf "%.1f", 2*h}')
+OUT_DIR=$RUNS/dino_nb_${COEF}_${COEF}_lr4e5_seed$SEED
 BB=/mnt/lustre/work/schreiber/szb389/datasets/DINO_BACKBONE_curation/ssl_runs/simmim1/backbone_export/swin_large_patch4_window12_384_22k.pth
 NB=/mnt/lustre/work/schreiber/szb389/datasets/newbox
 export PYTHONDONTWRITEBYTECODE=1
@@ -33,10 +35,10 @@ score() {   # score CKPT_DIR COEF OUTFILE: scaled-GT scoring of a DINO checkpoin
   ( cd "$HM" && PYTHONPATH=$HM:$REPO HM_DATA_DIR=/mnt/lustre/work/schreiber/szb389/datasets/newbox_visfix_links HM_GT_BOX_COEF="$2" \
     $PY -u heatmap/evaluate.py ssl1=dino:"$1/checkpoint.pth" > "$3" 2>&1 ); echo "score $1 coef $2 rc=$? -> $3"
 }
-[ -f "$OUT_DIR/checkpoint.pth" ] && echo "[run] resuming from $OUT_DIR/checkpoint.pth" || echo "[run] fresh start: box (1.5,1.5) sigma half-width = coef 3.0/3.0"
+[ -f "$OUT_DIR/checkpoint.pth" ] && echo "[run] resuming from $OUT_DIR/checkpoint.pth" || echo "[run] fresh start: box ($HW,$HW) sigma half-width = coef $COEF/$COEF"
 cd "$REPO"
 PYTHONPATH=$REPO srun $PY -u main.py -c config/DINO/DINO_4scale_swin_ssl_nb.py --output_dir "$OUT_DIR" --seed $SEED \
-    --options lr=4e-5 lr_backbone=4e-5 box_sigma_halfwidth=1.5,1.5 epochs=380
+    --options lr=4e-5 lr_backbone=4e-5 box_sigma_halfwidth=$HW,$HW epochs=380
 echo "train rc=$?"
 # 2) final scaled-GT scoring, run to the end only
-grep -q "^378" "$OUT_DIR/exp_ap_organic.txt" 2>/dev/null && score "$OUT_DIR" 3.0,3.0 "$OUT_DIR/evaluate_final_gtscaled.txt" || echo "training not at epoch 378 (the last even eval epoch of 380), no final scoring"
+grep -q "^378" "$OUT_DIR/exp_ap_organic.txt" 2>/dev/null && score "$OUT_DIR" $COEF,$COEF "$OUT_DIR/evaluate_final_gtscaled.txt" || echo "training not at epoch 378 (the last even eval epoch of 380), no final scoring"
