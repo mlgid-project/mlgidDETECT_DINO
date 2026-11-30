@@ -126,7 +126,9 @@ def _load_fittedpeaks(f, key: str, frame_nr: int, data_loader: 'PyGIDDataset') -
         return labels
 
     polar_shape = data_loader.polar_img_shape
-    q_max = data_loader.config.GEO_QMAX
+    # q_max of the polar axis as the images are converted with it: from the q arrays of the file. standard_preprocessing recomputes config.GEO_QMAX from the pixel shape, which differs for non-square images
+    # (e.g. 1351 x 1751: 4.42 against 3.82) and shifted every label by that factor (published Voelter et al. 2026 perovskite set, 15 non-square entries: AP 0.08 -> 0.65 with the array-based value)
+    q_max = getattr(data_loader, 'label_qmax', None) or data_loader.config.GEO_QMAX
 
     radius = peaks['radius'].astype(np.float64)             # centre, q units
     radius_width = peaks['radius_width'].astype(np.float64) # full width, q units
@@ -193,6 +195,7 @@ def load_worker(data_loader: PyGIDDataset):
                 data_loader.config.GEO_QMAX = np.sqrt(
                     (f[key]['data/q_z'][-1]) ** 2 + (f[key]['data/q_xy'][-1]) ** 2
                 )
+                data_loader.label_qmax = float(data_loader.config.GEO_QMAX)
                 data_loader.config.GEO_PIXELPERANGSTROEM = (
                     f[key]['data/img_gid_q'][0].shape[0] / f[key]['data/q_z'][-1]
                 )
