@@ -20,6 +20,8 @@ from util.matchers import get_matcher
 import os
 CUR = os.environ.get('HM_DATA_DIR', '/mnt/lustre/work/schreiber/szb389/datasets')   # dir holding organic_labeled.h5 + 41.h5
 DATASETS = {'organic': f'{CUR}/organic_labeled.h5', '41': f'{CUR}/41.h5'}
+if os.environ.get('HM_DATASETS'):      # HM_DATASETS="name=path,name=path" scores other files (e.g. the published Voelter et al. 2026 sets); unset = the two files above
+    DATASETS = dict(x.split('=', 1) for x in os.environ['HM_DATASETS'].split(','))
 POLAR = (512, 1024)
 matcher = get_matcher('q', min_iou=0.1)
 
@@ -83,9 +85,12 @@ def frame_mask(ic, device):
 GT_SCALE = (1.0, 1.0)
 
 
+GT_STORED = tuple(float(v) for v in os.environ.get('HM_GT_STORED', '2,2').split(','))      # (a, w) coefficients of the box convention the stored GT is in: '2,2' = the new files (default), '2.8,1.3' = the old files (organic_labeled.h5, 41.h5, the published Voelter et al. 2026 sets)
+
+
 def set_gt_box_coef(a_coef=None, w_coef=None):
     global GT_SCALE
-    GT_SCALE = (1.0, 1.0) if a_coef is None else (float(w_coef) / 2.0, float(a_coef) / 2.0)
+    GT_SCALE = (1.0, 1.0) if a_coef is None else (float(w_coef) / GT_STORED[1], float(a_coef) / GT_STORED[0])
     return GT_SCALE
 
 
