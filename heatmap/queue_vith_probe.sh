@@ -21,7 +21,7 @@ exec 9>"$RUNS/_tools/queue${QN}.lock"
 flock -n 9 || { log "another queue${QN} instance holds the lock -> exit"; exit 0; }
 avail() { awk '/MemAvailable/{print int($2/1024)}' /proc/meminfo; }
 wait_ram() { local i; for i in $(seq 1 60); do [ "$(avail)" -ge "$1" ] && return 0; sleep 30; done; return 1; }
-for f in "$DATA/backbone_export/dinov3/dinov3_vith16plus_pretrain_lvd1689m-7c1da9a5.pth" "$DATA/pretrain_runs/vith16plus_30k_sk2_step6380/backbone_teacher.pth"; do [ -f "$f" ] || { log "missing $f -> abort"; exit 1; }; done
+for f in "$DATA/backbone_export/dinov3/dinov3_vith16plus_pretrain_lvd1689m-7c1da9a5.pth" "$DATA/pretrain_runs/vith16plus_30k_sk2_step6380/backbone_teacher.pth" "$DATA/pretrain_runs/vith16plus_30k_sk2_final/backbone_teacher.pth"; do [ -f "$f" ] || { log "missing $f -> abort"; exit 1; }; done
 
 probe() {   # probe NAME WEIGHTS
   local NAME=$1 W=$2 R=$RUNS/newbox/runs/$1 att rc
@@ -47,6 +47,12 @@ log "QUEUE${QN} START (pid $$)"
 exec 8>"$RUNS/_tools/gpu.lock"
 log "waiting for the GPU lock"; flock 8; log "GPU lock acquired"
 while pgrep -f '^[^ ]*python[^ ]* -u heatmap/train.py' >/dev/null; do sleep 60; done
-probe hm_dinov3vith16plus_public_frozen_ridge_long_tf32_seed${SEED}_newbox_3.0_3.0 "$DATA/backbone_export/dinov3/dinov3_vith16plus_pretrain_lvd1689m-7c1da9a5.pth"
-probe hm_dinov3vith16plus_pretrain30k_step6380_frozen_ridge_long_tf32_seed${SEED}_newbox_3.0_3.0 "$DATA/pretrain_runs/vith16plus_30k_sk2_step6380/backbone_teacher.pth"
+WHICH=${WHICH:-"public step6380"}     # WHICH=final30k = the finished 30k-step pretraining (user go 2026-11-30)
+for w in $WHICH; do
+  case $w in
+    public)    probe hm_dinov3vith16plus_public_frozen_ridge_long_tf32_seed${SEED}_newbox_3.0_3.0 "$DATA/backbone_export/dinov3/dinov3_vith16plus_pretrain_lvd1689m-7c1da9a5.pth";;
+    step6380)  probe hm_dinov3vith16plus_pretrain30k_step6380_frozen_ridge_long_tf32_seed${SEED}_newbox_3.0_3.0 "$DATA/pretrain_runs/vith16plus_30k_sk2_step6380/backbone_teacher.pth";;
+    final30k)  probe hm_dinov3vith16plus_pretrain30k_final_frozen_ridge_long_tf32_seed${SEED}_newbox_3.0_3.0 "$DATA/pretrain_runs/vith16plus_30k_sk2_final/backbone_teacher.pth";;
+  esac
+done
 log "QUEUE${QN} ALL DONE"
